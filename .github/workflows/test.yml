@@ -11,12 +11,22 @@ permissions:
   contents: read
 jobs:
   test:
+    name: Test ${{ matrix.suite }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        suite:
+          - validation
+          - schedule
+          - ux-reminders
+          - family-sync
+          - sync-relay
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Validate source and tests
-        run: npm test
+      - name: Execute suite
+        run: node --test tests/${{ matrix.suite }}.test.mjs
