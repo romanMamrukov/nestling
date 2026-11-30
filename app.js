@@ -141,9 +141,10 @@ if(window.NestlingSync){
 window.NestlingSync.start({
  getState:()=>state,
  exportBackup:async()=>{NestlingBackup.download(NestlingBackup.envelope(state),"nestling-before-family-sync-"+todayKey()+".json")},
- applyRemote:async next=>{
+ applyRemote:async(next,expectedSnapshot)=>{
   await writes;
   if(writeBlocked)throw Error(t("syncStorageError"));
+  if(JSON.stringify(window.NestlingSync.shared(state))!==expectedSnapshot)throw Error(t("syncConflict"));
   await NestlingDB.replace(next);
   state=next;
   channel?.postMessage({changed:true});
