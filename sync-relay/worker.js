@@ -21,8 +21,10 @@ export default {async fetch(request,env){
    const found=await env.DB.prepare("SELECT revision,ciphertext FROM family_snapshot WHERE room_hash=?").bind(hash).first();
    return found?json({revision:found.revision,sealed:JSON.parse(found.ciphertext)},200,headers):json({revision:0,sealed:null},200,headers)
   }
-  const claimed=Number(request.headers.get("If-Match"));
-  if(!Number.isSafeInteger(claimed)||claimed<0)return json({error:"invalid_revision"},400,headers);
+  const ifMatch=request.headers.get("If-Match");
+  if(ifMatch===null||!/^(0|[1-9][0-9]*)$/.test(ifMatch))return json({error:"invalid_revision"},400,headers);
+  const claimed=Number(ifMatch);
+  if(!Number.isSafeInteger(claimed))return json({error:"invalid_revision"},400,headers);
   const bytes=Number(request.headers.get("Content-Length"));
   if(bytes>MAX_BODY_BYTES)return json({error:"payload_too_large"},413,headers);
   const body=await request.text();if(body.length>MAX_BODY_BYTES)return json({error:"payload_too_large"},413,headers);
