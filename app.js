@@ -84,6 +84,7 @@ $("#persist").onclick=async()=>{try{const ok=await NestlingDB.requestPersistence
 $("#import").onclick=()=>$("#importFile").click();
 $("#importFile").onchange=async e=>{
 const file=e.target.files[0];if(!file)return;
+if(window.NestlingSync?.isConnected()){toast(t("syncDisconnectFirst"));e.target.value="";return}
 try{
 if(writeBlocked)throw Error(t("storageUnavailable"));
 if(file.size>5000000)throw Error(t("backupTooLarge"));
@@ -97,6 +98,7 @@ const ok=await save();if(!ok){state=previous;render();return}
 render();toast(t("imported"));
 }catch(err){console.warn("Backup import failed",err);toast(err.message===t("backupTooLarge")?err.message:String(err.message).includes("decrypt")?t("decryptFailed"):t("importFailed"))}finally{e.target.value=""}};
 $("#reset").onclick=async()=>{
+if(window.NestlingSync?.isConnected())return toast(t("syncDisconnectFirst"));
 if(writeBlocked||!confirm(t("deleteAllConfirm")))return;
 const previous=structuredClone(state);state={baby:null,prefs:{bedtime:"19:30",reminder:15,language:"en",backupReminder:"daily"},sessions:[],active:null};
 const ok=await save();if(!ok){state=previous;return}
