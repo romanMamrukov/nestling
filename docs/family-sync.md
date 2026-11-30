@@ -39,6 +39,12 @@ Copy the Worker URL shown by Wrangler (for example `https://nestling-family-sync
 
 These commands do not make a payment or require paid services by themselves, but review Cloudflare's Free plan and stay within its usage limits.
 
+## Testing on phones before production
+
+Create a **separate Cloudflare Pages preview site** for the `feature/family-sync-v4` branch, using the same repository. A preview is an independent browser origin, so it cannot see your production IndexedDB history.
+
+For preview tests, set `ALLOWED_ORIGIN` in the Worker's `wrangler.toml` to **the exact preview origin**, e.g. `https://<preview-name>.pages.dev`, and deploy a **test D1 database**. Do not use wildcard origins or connect the preview to the live family's relay. Once tested and approved, deploy the production Worker with `ALLOWED_ORIGIN = "https://romanmamrukov.github.io"` (or the chosen public production origin).
+
 ## 3. Connect the first parent
 
 **Before enabling synchronization, export the latest JSON sleep backup** from the phone that has the most complete history.
