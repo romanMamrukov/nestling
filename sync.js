@@ -113,5 +113,5 @@ function hookEvents(){
 }
 function start(adapt){adapter=adapt;config=load();hookEvents();display();if(config)sync();if(poll)clearInterval(poll);poll=setInterval(()=>sync(),POLL);document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")sync()})}
 function localChanged(){if(config){if(pending)return;pending=true;setTimeout(()=>{pending=false;sync()},800)}}
-root.NestlingSync={start,localChanged,shared,parseCode,endpoint,seal,unseal};
+root.NestlingSync={start,localChanged,shared,parseCode,endpoint,seal,unseal,isConnected:()=>!!config};
 })(window);
