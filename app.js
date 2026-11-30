@@ -19,7 +19,7 @@ function showRemindBanner(p,key){if(noticeMeta.key!==key){noticeMeta={key,dismis
 let writes=Promise.resolve(),writeBlocked=false,channel;
 function save(){if(writeBlocked){toast(t("storageWarning"));return Promise.resolve(false)}
 const snapshot=structuredClone(state);
-writes=writes.then(async()=>{await NestlingDB.replace(snapshot);channel?.postMessage({changed:true});return true}).catch(err=>{writeBlocked=true;const warning=document.querySelector("#storageError");warning.hidden=false;warning.textContent=t("storageWarning");console.warn("Nestling storage write failed",err);toast(t("storageFailure"));return false});
+writes=writes.then(async()=>{await NestlingDB.replace(snapshot);channel?.postMessage({changed:true});window.NestlingSync?.localChanged();return true}).catch(err=>{writeBlocked=true;const warning=document.querySelector("#storageError");warning.hidden=false;warning.textContent=t("storageWarning");console.warn("Nestling storage write failed",err);toast(t("storageFailure"));return false});
 return writes;}
 function applyLanguage(){state.prefs.language=NestlingLocale.valid(state.prefs.language);NestlingLocale.apply(state.prefs.language)}
 $("#headerLanguage").addEventListener("change",e=>{if(writeBlocked)return;state.prefs.language=NestlingLocale.valid(e.target.value);save();render()});
@@ -137,6 +137,20 @@ setInterval(()=>{if(state.baby&&!writeBlocked){render();notify()}},15000);
 async function boot(){
 try{
 const result=await NestlingDB.init();state=result.state;
+if(window.NestlingSync){
+window.NestlingSync.start({
+ getState:()=>state,
+ exportBackup:async()=>{NestlingBackup.download(NestlingBackup.envelope(state),"nestling-before-family-sync-"+todayKey()+".json")},
+ applyRemote:async next=>{
+  await writes;
+  if(writeBlocked)throw Error(t("syncStorageError"));
+  await NestlingDB.replace(next);
+  state=next;
+  channel?.postMessage({changed:true});
+  render();
+ }
+});
+}
 channel=typeof BroadcastChannel==="function"?new BroadcastChannel("nestling-updates"):null;
 if(channel)channel.onmessage=()=>{document.querySelector("#tabNotice").hidden=false};
 document.querySelector("#loading").remove();render();
