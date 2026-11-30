@@ -3,11 +3,11 @@ main = "worker.js"
 compatibility_date = "2026-11-30"
 workers_dev = true
 
-# Replace database_id after: npx wrangler d1 create nestling-family-sync
+# Replace database_id after: npx wrangler d1 create nestlingdb
 [[d1_databases]]
 binding = "DB"
-database_name = "nestling-family-sync"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_name = "nestlingsdb"
+database_id = "1b9570bb-2a45-4ec8-9dbe-9facc0ba125f"
 
 [vars]
 ALLOWED_ORIGIN = "https://romanmamrukov.github.io"
