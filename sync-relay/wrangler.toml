@@ -6,7 +6,7 @@ workers_dev = true
 # Replace database_id after: npx wrangler d1 create nestlingdb
 [[d1_databases]]
 binding = "DB"
-database_name = "nestlingsdb"
+database_name = "nestlingdb"
 database_id = "1b9570bb-2a45-4ec8-9dbe-9facc0ba125f"
 
 [vars]
