@@ -18,6 +18,18 @@ Nestling is a free, mobile-friendly web app for recording sleep, understanding d
 - **Three languages** — switch between English, Latvian (Latviešu), and Russian (Русский).
 - **Your data, your choice** — sleep records and preferences stay on your device. Export or restore JSON backups, create optional encrypted backups, and receive a gentle evening backup reminder.
 
+## Install Nestling
+You can use Nestling directly at **https://romanmamrukov.github.io/nestling/** or add it to your device's home screen.
+
+On **iPhone**, open the website in Safari, use **Share → Add to Home Screen**, then open the installed Nestling icon.
+
+On **Android**, open the website in Chrome, open the browser menu, and choose **Install app** or **Add to Home screen**.
+
+Sleep tracking, history and forecasts work offline after the app has been installed and its files have been cached.
+
+## Family sync (in development)
+Nestling is exploring optional encrypted synchronization between two parents' devices. The family sync feature is currently in a separate beta branch and is **not enabled on the public website**.
+
 ## Thoughtful by design
 
 Nestling favors a minimal interface, clear information, and a few meaningful actions over complicated dashboards. It works on phones, tablets, and computers without downloading a native app.
