@@ -64,6 +64,7 @@ async function sync(){
   // Validation before writing, including rejecting overlaps and corrupted sessions.
   root.NestlingDB.check({...adapter.getState(),baby:incoming.baby,prefs:{...adapter.getState().prefs,bedtime:incoming.bedtime},sessions:incoming.sessions,active:incoming.active});
   if(config.revision===null){
+    if(fingerprint===await digest(incoming)){config.revision=rev;config.fingerprint=fingerprint;persist();status(t("syncUpToDate"));return}
     const empty=!local.baby&&!local.sessions.length&&!local.active;
     if(!empty){latestRemote={revision:rev,shared:incoming};status(t("syncExistingData"),true);$("#syncAdopt").hidden=false;return;}
     if(fingerprint!==await digest(shared(adapter.getState())))throw Error(t("syncConflict"));
@@ -71,6 +72,7 @@ async function sync(){
     config.revision=rev;config.fingerprint=await digest(incoming);persist();status(t("syncUpToDate"));return;
   }
   if(rev!==config.revision){
+    if(fingerprint===await digest(incoming)){config.revision=rev;config.fingerprint=fingerprint;persist();status(t("syncUpToDate"));return}
     if(fingerprint!==config.fingerprint){latestRemote={revision:rev,shared:incoming};status(t("syncConflict"),true);return}
     if(fingerprint!==await digest(shared(adapter.getState())))throw Error(t("syncConflict"));
     await apply(incoming);config.revision=rev;config.fingerprint=await digest(incoming);persist();status(t("syncUpToDate"));return;
