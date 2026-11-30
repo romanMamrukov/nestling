@@ -42,9 +42,10 @@ return json
 function status(message,problem=false){let el=$("#syncStatus");if(el){el.textContent=message;el.dataset.error=problem?"true":"false"}}
 function display(){const connected=!!config;$("#syncConnectForm").hidden=connected;$("#syncConnected").hidden=!connected;if(connected)$("#syncEndpointView").textContent=config.endpoint.replace(/\/sync$/,"");}
 async function apply(data){
- const current=adapter.getState(),candidate={...current,baby:data.baby,prefs:{...current.prefs,bedtime:data.bedtime},sessions:data.sessions,active:data.active};
+ const current=adapter.getState(),expectedSnapshot=stable(shared(current));
+ const candidate={...current,baby:data.baby,prefs:{...current.prefs,bedtime:data.bedtime},sessions:data.sessions,active:data.active};
  const validated=root.NestlingDB.check(candidate);
- await adapter.applyRemote(validated);
+ await adapter.applyRemote(validated,expectedSnapshot);
 }
 async function sync(){
  if(!config||busy||document.visibilityState==="hidden")return;
