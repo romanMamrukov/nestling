@@ -40,53 +40,91 @@ if(!response.ok)throw Error(t("syncNetworkError")+" ("+response.status+")");
 return json
 }finally{clearTimeout(timeout)}}
 function status(message,problem=false){let el=$("#syncStatus");if(el){el.textContent=message;el.dataset.error=problem?"true":"false"}}
-function display(){const connected=!!config;$("#syncConnectForm").hidden=connected;$("#syncConnected").hidden=!connected;if(connected)$("#syncEndpointView").textContent=config.endpoint.replace(/\/sync$/,"");}
+function display(){const connected=!!config;$("#syncConnectForm").hidden=connected;$("#syncConnected").hidden=!connected;
+ if(connected){$("#syncEndpointView").textContent=config.endpoint.replace(/\/sync$/,"");
+ const token=config.token;
+ crypto.subtle.digest("SHA-256",encoder.encode(token)).then(hash=>{
+   if(config?.token===token)$("#syncRoomView").textContent=t("syncRoomId")+": "+hex(new Uint8Array(hash)).slice(0,12);
+ }).catch(()=>{$("#syncRoomView").textContent=""});
+ }else $("#syncRoomView").textContent="";
+}
 async function apply(data){
  const current=adapter.getState(),expectedSnapshot=stable(shared(current));
  const candidate={...current,baby:data.baby,prefs:{...current.prefs,bedtime:data.bedtime},sessions:data.sessions,active:data.active};
  const validated=root.NestlingDB.check(candidate);
  await adapter.applyRemote(validated,expectedSnapshot);
 }
+function remembered(revision,data){
+  // The baseline identifies deletions and edits on either parent since last sync.
+  config.revision=revision;config.base=JSON.parse(JSON.stringify(data));config.fingerprint=null;persist();
+}
+function validateMerged(data){
+  const current=adapter.getState();
+  root.NestlingDB.check({...current,baby:data.baby,prefs:{...current.prefs,bedtime:data.bedtime},sessions:data.sessions,active:data.active});
+  return data;
+}
+async function install(data){
+  if(stable(shared(adapter.getState()))!==stable(data))await apply(data);
+}
 async function sync(){
  if(!config||busy||document.visibilityState==="hidden")return;
  busy=true;status(t("syncWorking"));
  try{
-  const local=shared(adapter.getState()),fingerprint=await digest(local);
+  const local=shared(adapter.getState()),initial=stable(local);
   const remote=await api("GET"),rev=remote.revision;
   if(!Number.isSafeInteger(rev)||rev<0)throw Error(t("syncNetworkError"));
   if(!rev){
    if(config.revision!==null&&config.revision!==0)throw Error(t("syncRoomMissing"));
    const result=await api("PUT",await seal(local,config),0);
-   config.revision=result.revision;config.fingerprint=fingerprint;persist();latestRemote=null;status(t("syncUpToDate"));return;
+   remembered(result.revision,local);latestRemote=null;$("#syncAdopt").hidden=true;status(t("syncUpToDate"));return;
   }
   if(!remote.sealed)throw Error(t("syncNetworkError"));
-  const incoming=await unseal(remote.sealed,config);
-  // Validation before writing, including rejecting overlaps and corrupted sessions.
-  root.NestlingDB.check({...adapter.getState(),baby:incoming.baby,prefs:{...adapter.getState().prefs,bedtime:incoming.bedtime},sessions:incoming.sessions,active:incoming.active});
+  const incoming=validateMerged(await unseal(remote.sealed,config));
   if(config.revision===null){
-    if(fingerprint===await digest(incoming)){config.revision=rev;config.fingerprint=fingerprint;persist();status(t("syncUpToDate"));return}
-    const empty=!local.baby&&!local.sessions.length&&!local.active;
-    if(!empty){latestRemote={revision:rev,shared:incoming};status(t("syncExistingData"),true);$("#syncAdopt").hidden=false;return;}
-    if(fingerprint!==await digest(shared(adapter.getState())))throw Error(t("syncConflict"));
-    await apply(incoming);
-    config.revision=rev;config.fingerprint=await digest(incoming);persist();status(t("syncUpToDate"));return;
+    // Joining two existing histories: only merge identical or distinct sessions.
+    // Unknown modifications to a matching ID, timer or profile remain conflicts.
+    let combined;
+    try{combined=validateMerged(root.NestlingSyncMerge.merge(null,local,incoming))}
+    catch(e){latestRemote={revision:rev,shared:incoming};$("#syncAdopt").hidden=false;status(t("syncExistingData"),true);return}
+    if(initial!==stable(shared(adapter.getState())))throw Error(t("syncConflict"));
+    let nextRevision=rev;
+    if(stable(combined)!==stable(incoming)){
+      const result=await api("PUT",await seal(combined,config),rev);nextRevision=result.revision;
+    }
+    await install(combined);remembered(nextRevision,combined);
+    latestRemote=null;$("#syncAdopt").hidden=true;status(t("syncUpToDate"));return;
   }
-  if(rev!==config.revision){
-    if(fingerprint===await digest(incoming)){config.revision=rev;config.fingerprint=fingerprint;persist();status(t("syncUpToDate"));return}
-    if(fingerprint!==config.fingerprint){latestRemote={revision:rev,shared:incoming};status(t("syncConflict"),true);return}
-    if(fingerprint!==await digest(shared(adapter.getState())))throw Error(t("syncConflict"));
-    await apply(incoming);config.revision=rev;config.fingerprint=await digest(incoming);persist();status(t("syncUpToDate"));return;
+  if(rev===config.revision){
+    if(stable(local)===stable(incoming)){remembered(rev,incoming);status(t("syncUpToDate"));return}
+    // The local snapshot must be based on the version we last synced.
+    // Do not upload if another device replaced the room without advancing revision.
+    if(config.base&&stable(config.base)!==stable(incoming))throw Error(t("syncConflict"));
+    if(initial!==stable(shared(adapter.getState())))throw Error(t("syncConflict"));
+    const result=await api("PUT",await seal(local,config),rev);
+    remembered(result.revision,local);status(t("syncUpToDate"));return;
   }
-  if(fingerprint===config.fingerprint){status(t("syncUpToDate"));return}
-  const out=await api("PUT",await seal(local,config),rev);config.revision=out.revision;config.fingerprint=fingerprint;persist();status(t("syncUpToDate"));
- }catch(err){status(err.conflict?t("syncConflict"):err.message||t("syncNetworkError"),true)}
- finally{busy=false;}
+  // Old installations have only a fingerprint. Upgrade safely if unchanged.
+  let combined;
+  if(!config.base){
+    if(config.fingerprint&&await digest(local)===config.fingerprint)combined=incoming;
+    else throw Error(t("syncConflict"));
+  }else combined=validateMerged(root.NestlingSyncMerge.merge(config.base,local,incoming));
+  if(initial!==stable(shared(adapter.getState())))throw Error(t("syncConflict"));
+  let nextRevision=rev;
+  if(stable(combined)!==stable(incoming)){
+    const result=await api("PUT",await seal(combined,config),rev);nextRevision=result.revision;
+  }
+  await install(combined);remembered(nextRevision,combined);
+  latestRemote=null;$("#syncAdopt").hidden=true;status(t("syncUpToDate"));
+ }catch(err){
+   status(err.conflict||err.message==="syncConflict"?t("syncConflict"):err.message||t("syncNetworkError"),true)
+ }finally{busy=false}
 }
 async function adopt(){
  if(!latestRemote||!config)return;
  const existing=adapter.getState();
  if((existing.baby||existing.sessions?.length||existing.active)&&!confirm(t("syncAdoptWarning")))return;
- try{await adapter.exportBackup();await apply(latestRemote.shared);config.revision=latestRemote.revision;config.fingerprint=await digest(latestRemote.shared);persist();latestRemote=null;$("#syncAdopt").hidden=true;status(t("syncUpToDate"))}catch(err){status(err.message,true)}
+ try{await adapter.exportBackup();await apply(latestRemote.shared);remembered(latestRemote.revision,latestRemote.shared);latestRemote=null;$("#syncAdopt").hidden=true;status(t("syncUpToDate"))}catch(err){status(err.message,true)}
 }
 function hookEvents(){
  $("#syncConnectForm").onsubmit=async event=>{
