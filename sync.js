@@ -40,7 +40,14 @@ if(!response.ok)throw Error(t("syncNetworkError")+" ("+response.status+")");
 return json
 }finally{clearTimeout(timeout)}}
 function status(message,problem=false){let el=$("#syncStatus");if(el){el.textContent=message;el.dataset.error=problem?"true":"false"}}
-function display(){const connected=!!config;$("#syncConnectForm").hidden=connected;$("#syncConnected").hidden=!connected;if(connected)$("#syncEndpointView").textContent=config.endpoint.replace(/\/sync$/,"");}
+function display(){const connected=!!config;$("#syncConnectForm").hidden=connected;$("#syncConnected").hidden=!connected;
+ if(connected){$("#syncEndpointView").textContent=config.endpoint.replace(/\/sync$/,"");
+ const token=config.token;
+ crypto.subtle.digest("SHA-256",encoder.encode(token)).then(hash=>{
+   if(config?.token===token)$("#syncRoomView").textContent=t("syncRoomId")+": "+hex(new Uint8Array(hash)).slice(0,12);
+ }).catch(()=>{$("#syncRoomView").textContent=""});
+ }else $("#syncRoomView").textContent="";
+}
 async function apply(data){
  const current=adapter.getState(),expectedSnapshot=stable(shared(current));
  const candidate={...current,baby:data.baby,prefs:{...current.prefs,bedtime:data.bedtime},sessions:data.sessions,active:data.active};
@@ -49,7 +56,7 @@ async function apply(data){
 }
 function remembered(revision,data){
   // The baseline identifies deletions and edits on either parent since last sync.
-  config.revision=revision;config.base=data;config.fingerprint=null;persist();
+  config.revision=revision;config.base=JSON.parse(JSON.stringify(data));config.fingerprint=null;persist();
 }
 function validateMerged(data){
   const current=adapter.getState();
