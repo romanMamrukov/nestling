@@ -64,7 +64,7 @@ For preview tests, set `ALLOWED_ORIGIN` in the Worker's `wrangler.toml` to **the
 2. Open **Settings → Family synchronization** and enter the **same Worker URL**.
 3. Paste the copied pairing code and press **Create or join family**.
 4. If the second phone has no sleep history, it imports the remote snapshot after validating it.
-5. If it already contains sleep records, Nestling stops and asks for an explicit import decision. Use **Export JSON** before pressing **Import family history**, because this replaces the second phone's local baby and sleep records.
+5. If the second phone already has sleep records, Nestling attempts a conservative reconciliation: distinct non-overlapping sessions are combined and identical sessions are retained once. Conflicting edits to the same session, incompatible profiles or timers are **not** silently overwritten. Always export JSON backups from both phones first.\n6. Compare **Family ID** on both devices: the 12-character IDs must match. If they differ, the devices have joined different rooms, even when both point to the same Worker URL.
 
 **Do not create a new family on the second phone.** Both parents must use the exact same Worker URL and pairing code.
 
@@ -72,7 +72,7 @@ For preview tests, set `ALLOWED_ORIGIN` in the Worker's `wrangler.toml` to **the
 
 Sync uses an optimistic revision number (compare-and-swap in D1). If both devices make changes offline before receiving each other's updates, neither device silently overwrites the other. The UI shows a **conflict** and leaves local records intact.
 
-For the first version, conflict resolution is **manual**:
+The app now merges compatible independent changes using a local last-synced baseline and Cloudflare D1 revision checks. Automatic reconciliation is intentionally rejected for conflicting edits, overlapping sessions, incompatible profile/timer changes, or an unknown legacy baseline with divergent records. In those cases conflict resolution is **manual**:
 - Save the latest JSON backup from each phone.
 - Inspect and merge relevant edits with care.
 - Disconnect sync on the device whose records must be restored, then import the reconciled JSON.
@@ -104,3 +104,17 @@ The relay stores a *single encrypted snapshot*, not a searchable per-session dat
 9. Confirm both languages, offline PWA resources, and normal sleep forecasts work unaffected.
 
 Do not merge the sync branch to `main` until these tests and the backend deployment have been verified.
+
+
+## Upgrade and verification checklist (sync merge v4.2)
+
+1. Export JSON backups from **both devices** and verify the downloads exist before updating.
+2. Install/reload the newer PWA on both devices. The service worker cache must be `nestling-shell-v4-2` or later.
+3. Open Settings → Family synchronization. Confirm the same **Family ID** on both phones. An identical relay URL alone does not ensure the same room: the pairing code determines it.
+4. If the IDs differ, keep the parent with the more complete history as the source, make backups of both histories, then **disconnect sync only** on the other phone and reconnect with the first parent's existing pairing code. Never enter an empty code on the second phone: that creates a different room.
+5. Press Sync now with the app visible on parent A and then parent B. Compatible additional sessions are merged automatically. The displayed sync status should say synchronized on both.
+6. Create a test session on A, manually sync A then B, and verify it appears once on B; repeat in the opposite direction. Also test a session made while offline and synchronized after reconnection.
+7. In D1, run `SELECT revision, updated_at, LENGTH(ciphertext) AS encrypted_bytes FROM family_snapshot;`. Watch the revision of the shared room advance. Multiple rows are separate rooms, not version history. **Do not delete older rows until backups and recovery are independently confirmed.**
+8. Check the browser console for network failures, if any. An incorrect Worker binding `DB` or missing production `ALLOWED_ORIGIN` blocks synchronization.
+
+The relay remains zero-knowledge and unchanged. These automated merge tests do not replace real two-device acceptance testing. Conflicting edits intentionally require manual intervention; importing family history replaces local records and must not be used without backups.
